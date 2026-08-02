@@ -1,0 +1,1557 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cotización - Sistema Ventel</title>
+    <?!= include('app_theme'); ?>
+    <style>
+        body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        #product-table, #product-table th, #product-table td { border: 1px solid #e2e8f0; }
+
+        #product-table th, #product-table td {
+            padding: 10px 10px;
+            text-align: left;
+            vertical-align: middle;
+        }
+        #product-table th {
+            background-color: #f8fafc;
+            font-size: 0.72rem;
+            font-weight: 600;
+            white-space: normal;
+            text-align: center;
+            vertical-align: top;
+            line-height: 1.2;
+            text-transform: uppercase;
+            letter-spacing: .02em;
+            color: #475569;
+        }
+        #product-table tbody tr { transition: background-color .15s ease; }
+        #product-table tbody tr:hover { background-color: #fafafa; }
+
+        .editable-input {
+            width: 100%;
+            padding: 8px 10px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            box-sizing: border-box;
+            font-size: 0.875rem;
+            transition: border-color .18s ease, box-shadow .18s ease;
+            background: #fff;
+        }
+        #product-table .editable-input { padding: 6px 8px; }
+        .editable-input:focus { outline: none; border-color: #E10098; box-shadow: 0 0 0 3px rgba(225, 0, 152, 0.18); }
+
+        @media print {
+            .no-print { display: none !important; }
+            body { margin: 0; font-size: 9pt; background: #fff; }
+            .print-container { box-shadow: none; border: none; max-width: 100%; margin: 0; padding: 15px; }
+            #product-table th, #product-table td { padding: 4px; font-size: 7.5pt;}
+            .editable-input { padding: 2px 4px; font-size: 7.5pt; border: none; background-color: transparent; -webkit-appearance: none; appearance: none; }
+            select.editable-input { border: none; background-color: transparent; -webkit-appearance: none; appearance: none; padding-right: 0; }
+        }
+
+        .modal-content textarea {
+            width: 100%;
+            height: 180px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 0.75rem;
+            padding: 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            resize: vertical;
+            box-sizing: border-box;
+            margin-bottom: 16px;
+        }
+        .modal-content textarea:focus {
+            outline: none;
+            border-color: #E10098;
+            box-shadow: 0 0 0 3px rgba(225, 0, 152, 0.18);
+        }
+
+        .col-sku { min-width: 80px; }
+        .col-cantidad { min-width: 60px; text-align: center;}
+        .col-descripcion { min-width: 220px; width: 25%;}
+        .col-p-unitario { min-width: 100px; }
+        .col-p-volumen { min-width: 110px; }
+        .col-costo-pago-unico { min-width: 110px; }
+        .col-desc-publico { min-width: 80px; }
+        .col-precio-c-desc { min-width: 110px; }
+        .col-desc-adic-select { min-width: 85px; }
+        .col-desc-adic-percent { min-width: 80px; }
+        .col-subtotal-base { min-width: 110px; }
+        .col-iva { min-width: 90px; }
+        .col-total-fila { min-width: 110px; font-weight: 600; }
+        .col-accion { min-width: 80px; text-align: center; }
+
+        /* Resumen de totales que "late" al recalcular */
+        #summary-total-card { transition: box-shadow .3s ease; }
+
+        /* ════════════════════════════════════════════════════════════
+           AUTOGUARDADO DEL BORRADOR
+           ════════════════════════════════════════════════════════════
+           Todo se pinta con los tokens de app_theme (hereda los 3 temas)
+           y sin utilidades de Tailwind nuevas: app_tailwind ya no es un
+           compilador, así que una clase que no esté ahí no existe.
+        */
+        .bdr-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: .4rem;
+            padding: .3rem .65rem;
+            border-radius: 999px;
+            border: 1px solid var(--line);
+            background: var(--surface-2);
+            color: var(--ink-soft);
+            font-family: var(--f-ui);
+            font-size: .75rem;
+            font-weight: 600;
+            line-height: 1.2;
+            transition: color .2s ease, background-color .2s ease, border-color .2s ease;
+        }
+        .bdr-chip[hidden] { display: none; }
+        .bdr-chip .bdr-dot {
+            width: .45rem; height: .45rem;
+            border-radius: 999px;
+            background: currentColor;
+            flex: none;
+        }
+        .bdr-chip.is-saving { color: var(--info); background: var(--info-bg); border-color: transparent; }
+        .bdr-chip.is-saving .bdr-dot { animation: bdr-latido 1.1s ease-in-out infinite; }
+        .bdr-chip.is-saved  { color: var(--ok);   background: var(--ok-bg);   border-color: transparent; }
+        .bdr-chip.is-warn   { color: var(--warn); background: var(--warn-bg); border-color: transparent; }
+        @keyframes bdr-latido { 0%,100% { opacity: 1; } 50% { opacity: .25; } }
+
+        /* Modal de restauración */
+        .bdr-modal { max-width: 32rem; }
+        .bdr-head { display: flex; align-items: flex-start; gap: .9rem; margin-bottom: 1.1rem; }
+        .bdr-ico {
+            display: grid;
+            place-items: center;
+            width: 2.6rem; height: 2.6rem;
+            border-radius: 12px;
+            background: var(--brand-tint);
+            color: var(--brand);
+            flex: none;
+        }
+        .bdr-ico > span { display: block; width: 1.4rem; height: 1.4rem; }
+        .bdr-title { font-family: var(--f-ui); font-size: 1.15rem; font-weight: 700; line-height: 1.3; color: var(--ink); letter-spacing: -.018em; }
+        .bdr-sub { font-family: var(--f-ui); font-size: .85rem; line-height: 1.55; color: var(--ink-soft); margin-top: .25rem; max-width: 46ch; }
+        .bdr-resumen {
+            display: grid;
+            gap: .5rem;
+            margin: 0 0 1rem;
+            padding: .9rem 1rem;
+            border: 1px solid var(--line);
+            border-radius: var(--rad);
+            background: var(--surface-2);
+        }
+        .bdr-fila { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; font-family: var(--f-ui); font-size: .85rem; }
+        .bdr-fila dt { color: var(--ink-soft); flex: none; }
+        .bdr-fila dd { margin: 0; color: var(--ink); font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+        .bdr-fila dd.bdr-num { font-variant-numeric: tabular-nums; }
+        .bdr-fila dd.bdr-folio { font-family: var(--f-mono); font-size: .8rem; }
+        /* --ink-soft, no --ink-faint: sobre la superficie clara el faint queda en
+           ~2.7:1 y esta nota explica qué se destruye al empezar de cero. */
+        .bdr-nota { font-family: var(--f-ui); font-size: .78rem; line-height: 1.5; color: var(--ink-soft); margin-bottom: .9rem; }
+        .bdr-acciones { display: flex; justify-content: flex-end; align-items: center; gap: .6rem; flex-wrap: wrap; }
+        .bdr-aviso {
+            font-family: var(--f-ui);
+            font-size: .78rem;
+            font-weight: 600;
+            line-height: 1.5;
+            color: var(--warn);
+            margin-bottom: .6rem;
+        }
+        .bdr-aviso[hidden] { display: none; }
+
+        /* En px, no en rem: en el iframe de Apps Script las media queries
+           en rem/em no evaluaron (mismo criterio que app_theme/app_shell). */
+        @media (max-width: 520px) {
+            .bdr-acciones { flex-direction: column-reverse; }
+            .bdr-acciones .v-btn { width: 100%; }
+            .bdr-fila { flex-direction: column; gap: .1rem; }
+            .bdr-fila dd { text-align: left; }
+        }
+    </style>
+<!-- Utilidades Tailwind compiladas: va al final del head, igual que la hoja que el CDN inyectaba. -->
+<?!= include('app_tailwind'); ?>
+</head>
+<body class="p-4 md:p-8">
+    <div class="app-aurora"></div>
+
+    <div class="print-container max-w-full xl:max-w-7xl mx-auto bg-white p-6 md:p-10 rounded-2xl shadow-lg border border-gray-200">
+        <div id="cancel-button-area-top" class="no-print mb-6 flex justify-between items-center flex-wrap gap-3" data-animate>
+            <span id="edit-mode-badge" class="v-badge v-badge-blue hidden">Editando cotización existente</span>
+            <!-- Estado del autoguardado. Ambiental: no es una región "live" a
+                 propósito, porque se actualiza cada vez que se teclea y anunciarlo
+                 sería ruido constante en un lector de pantalla. Lo que sí se anuncia
+                 son las acciones (recuperar / descartar), vía toast. -->
+            <span id="draft-status" class="bdr-chip" hidden><span class="bdr-dot"></span><span id="draft-status-text"></span></span>
+            <div class="ml-auto">
+                <button id="cancel-quote-button-top" class="v-btn v-btn-ghost v-btn-sm">
+                    <span class="w-4 h-4 block" data-icon="arrow-left"></span>
+                    <span>Cancelar y Volver</span>
+                </button>
+            </div>
+        </div>
+
+        <header class="flex flex-col md:flex-row justify-between items-start mb-10 border-b pb-6 border-gray-200" data-animate>
+            <div class="text-left mb-4 md:mb-0">
+                <h1 class="text-4xl font-bold text-gray-800">COTIZACIÓN</h1>
+                <p class="text-gray-500 mt-1">Ventas a Distancia</p>
+                <p class="text-gray-500 mt-3">Fecha: <span id="current-date"></span></p>
+                <p class="text-red-600 text-xs font-semibold mt-1">Precios y promociones sujetos a cambio sin previo aviso.</p>
+                <p class="text-gray-700 text-base mt-2 font-medium">Folio: <span id="quote-folio-display">NUEVO</span></p>
+            </div>
+            <div class="text-right">
+                 <img
+                   src="https://upload.wikimedia.org/wikipedia/commons/thumb/3/35/Liverpool_logo.svg/1280px-Liverpool_logo.svg.png"
+                   alt="Logo Liverpool"
+                   class="h-14 md:h-16" style="max-height: 45px; width: auto;"
+                   onerror="this.onerror=null; this.src='https://placehold.co/150x45/E10098/FFFFFF?text=Liverpool&font=roboto';"
+                 >
+                <p class="text-sm text-gray-400 mt-2">Centro de Contacto Liverpool</p>
+                <p class="text-sm text-gray-400">Teléfono: 55 5262 9999, opción 3</p>
+            </div>
+        </header>
+
+        <div id="message-area" class="mb-6 p-4 rounded-md text-center text-base font-medium hidden"></div>
+
+        <div id="quote-form-container">
+            <section class="grid grid-cols-1 md:grid-cols-2 gap-10 mb-10">
+                <div class="bg-pink-50 p-6 rounded-xl border border-pink-200" data-animate>
+                    <h2 class="text-xl font-semibold text-pink-700 mb-4">INFORMACIÓN DEL ASESOR</h2>
+                    <div class="space-y-4 text-base">
+                        <p><strong>Nombre:</strong> <input type="text" id="advisor-name" class="editable-input py-2" placeholder="Nombre del Asesor"></p>
+                        <p><strong>Puesto:</strong> Asesor de Ventas por Teléfono e Internet</p>
+                        <p><strong>Email:</strong> <span id="advisor-email-display">cargando...</span></p>
+                        <p><strong>Extensión:</strong> <input type="text" id="advisor-ext" class="editable-input py-2" placeholder="Ext."></p>
+                    </div>
+                </div>
+                <div class="bg-gray-50 p-6 rounded-xl border border-gray-200" data-animate>
+                    <h2 class="text-xl font-semibold text-gray-700 mb-4">INFORMACIÓN DEL CLIENTE</h2>
+                    <div class="space-y-4 text-base">
+                        <p><strong>Dirigida a:</strong> <input type="text" id="client-name" class="editable-input py-2" placeholder="Nombre del Cliente" required></p>
+                        <p><strong>Correo:</strong> <input type="email" id="client-email" class="editable-input py-2" placeholder="correo@ejemplo.com"></p>
+                        <p><strong>Teléfono:</strong> <input type="tel" id="client-phone" class="editable-input py-2" placeholder="55 1234 5678"></p>
+                    </div>
+                </div>
+            </section>
+
+            <section class="mb-10 overflow-x-auto" data-animate>
+                <h2 class="text-2xl font-semibold text-gray-800 mb-6">DETALLE DE PRODUCTOS</h2>
+                <table id="product-table" class="w-full text-base border-collapse">
+                    <thead class="bg-gray-100">
+                        <tr>
+                            <th class="col-sku">SKU</th>
+                            <th class="col-cantidad">Cant.</th>
+                            <th class="col-descripcion">Descripción</th>
+                            <th class="col-p-unitario">P. Unitario<br>(Base)</th>
+                            <th class="col-p-volumen">P. x<br>Volumen</th>
+                            <th class="col-costo-pago-unico">Costo Pago<br>Único (Línea)</th>
+                            <th class="col-desc-publico">Desc.<br>Púb. (%)</th>
+                            <th class="col-precio-c-desc">Precio c/<br>Desc. Púb.</th>
+                            <th class="col-desc-adic-select">Desc.<br>Adic.?</th>
+                            <th class="col-desc-adic-percent">% Desc.<br>Adic.</th>
+                            <th class="col-subtotal-base">Subtotal<br>(Base Fila)</th>
+                            <th class="col-iva">IVA<br>(16%)</th>
+                            <th class="col-total-fila">Total<br>Fila</th>
+                            <th class="no-print col-accion">Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody id="product-rows"></tbody>
+                </table>
+                <div class="flex flex-wrap gap-3 mt-6 no-print">
+                    <button id="add-row" class="v-btn v-btn-primary">
+                        <span class="w-5 h-5 block" data-icon="plus"></span>
+                        <span>Añadir Producto</span>
+                    </button>
+                    <button id="import-json-btn" class="v-btn v-btn-indigo">
+                        <span class="w-5 h-5 block" data-icon="clipboard"></span>
+                        <span>Importar desde Bolsa (JSON)</span>
+                    </button>
+                </div>
+            </section>
+
+            <section class="grid grid-cols-1 md:grid-cols-2 gap-10 mb-10 observations-section">
+                <div class="bg-gray-50 p-6 rounded-xl border border-gray-200" data-animate>
+                     <h2 class="text-xl font-semibold text-gray-700 mb-4">OBSERVACIONES</h2>
+                     <textarea id="observations" class="editable-input w-full h-28 text-base py-2" placeholder="Añadir observaciones aquí..."></textarea>
+                </div>
+                <div class="flex justify-end items-end" data-animate>
+                    <div class="w-full md:w-4/5 lg:w-2/3 space-y-3 text-base">
+                        <div class="flex justify-between p-3 bg-gray-100 rounded-lg">
+                            <span class="font-semibold">SUBTOTAL GENERAL (Base):</span>
+                            <span id="summary-subtotal" class="font-semibold">$0.00</span>
+                        </div>
+                        <div class="flex justify-between p-3">
+                            <span class="font-semibold">IVA GENERAL (16%):</span>
+                            <span id="summary-vat" class="font-semibold">$0.00</span>
+                        </div>
+                         <div id="summary-total-card" class="flex justify-between p-4 bg-pink-100 rounded-lg border border-pink-300">
+                            <span class="font-bold text-xl text-pink-700">TOTAL A PAGAR:</span>
+                            <span id="summary-total" class="font-bold text-xl text-pink-700">$0.00</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="format-section" class="mb-10 no-print" data-animate>
+                <div class="bg-gray-50 p-6 rounded-xl border border-gray-200">
+                    <h2 class="text-xl font-semibold text-gray-700 mb-1">FORMATO DE LA COTIZACIÓN</h2>
+                    <p class="text-sm text-gray-500 mb-4">Con este formato se generará el PDF que se imprime y se envía al cliente.</p>
+                    <div id="format-options" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <p class="text-sm text-gray-500 flex items-center gap-2"><span class="v-spinner"></span> Cargando formatos disponibles...</p>
+                    </div>
+                </div>
+            </section>
+
+            <footer class="text-center text-sm text-gray-500 pt-6 border-t border-gray-200 mt-10">
+                <p class="mb-1">Disponibilidad sujeta a cambios sin previo aviso.</p>
+                <p class="mb-1">Considera que precios y promociones pueden cambiar.</p>
+                <p>Liverpool - Es parte de mi vida</p>
+            </footer>
+
+             <div id="action-buttons-area" class="text-center mt-10 no-print space-x-4" data-animate>
+                <button id="request-review-button" class="v-btn v-btn-success text-base px-6 py-3">
+                    <span class="w-5 h-5 block" data-icon="eye"></span>
+                    <span id="reviewButtonText">Ir a Vista Previa</span>
+                    <div id="reviewSpinner" class="v-spinner hidden"></div>
+                </button>
+            </div>
+        </div>
+        <input type="hidden" id="current-quote-folio" value="">
+    </div>
+
+    <!-- MODAL: Importar JSON desde Extensión -->
+    <div id="json-import-modal" class="v-modal-overlay">
+        <div class="v-modal modal-content" style="max-width: 600px;">
+            <h3 class="text-xl font-bold text-slate-800 mb-2">📋 Importar Artículos desde JSON</h3>
+            <p class="text-sm text-slate-500 mb-4">Pega aquí el JSON generado por la extensión <strong>Ventel Extractor de Bolsa</strong>. Los productos se agregarán automáticamente a la cotización.</p>
+            <textarea id="json-import-textarea" placeholder='Pega el JSON aquí... { "products": [...] }'></textarea>
+            <div id="json-import-error" style="color: #dc2626; font-size: 0.8rem; margin-bottom: 10px; display: none;"></div>
+            <div class="flex justify-end gap-3">
+                <button id="json-import-cancel" class="v-btn v-btn-ghost v-btn-sm">Cancelar</button>
+                <button id="json-import-confirm" class="v-btn v-btn-success v-btn-sm" onclick="importJsonProducts()">✅ Importar Productos</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: Recuperación del borrador autoguardado -->
+    <div id="draft-restore-modal" class="v-modal-overlay no-print">
+        <div class="v-modal bdr-modal" role="dialog" aria-modal="true" aria-labelledby="draft-restore-title" aria-describedby="draft-restore-sub">
+            <div class="bdr-head">
+                <span class="bdr-ico"><span data-icon="clock"></span></span>
+                <div>
+                    <h3 class="bdr-title" id="draft-restore-title">Tienes un borrador sin terminar</h3>
+                    <p class="bdr-sub" id="draft-restore-sub"></p>
+                </div>
+            </div>
+            <dl class="bdr-resumen" id="draft-restore-resumen"></dl>
+            <p class="bdr-nota" id="draft-restore-note"></p>
+            <!-- Fuera de .bdr-acciones a propósito: dentro, al aparecer, empujaba los
+                 dos botones a líneas distintas. Se rellena por JS al insistir porque
+                 un role="status" solo se anuncia cuando cambia su CONTENIDO, no
+                 cuando se hace visible. -->
+            <p class="bdr-aviso" id="draft-restore-hint" role="status" hidden></p>
+            <div class="bdr-acciones">
+                <button type="button" id="draft-discard" class="v-btn v-btn-ghost">Empezar de cero</button>
+                <button type="button" id="draft-restore" class="v-btn v-btn-primary">Continuar con el borrador</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        window.__APP__ = { baseUrl: <?!= JSON.stringify(baseUrl) ?>, folio: <?!= JSON.stringify(folio) ?>, action: <?!= JSON.stringify(action) ?> };
+    </script>
+    <?!= include('app_core'); ?>
+    <?!= include('app_icons'); ?>
+    <?!= include('app_motion'); ?>
+    <?!= include('LoaderPartial'); ?>
+    <script>
+        const productRowsContainer = document.getElementById('product-rows');
+        const addRowButton = document.getElementById('add-row');
+        const requestReviewButton = document.getElementById('request-review-button');
+        const reviewButtonText = document.getElementById('reviewButtonText');
+        const reviewSpinner = document.getElementById('reviewSpinner');
+        const messageArea = document.getElementById('message-area');
+        const quoteFolioDisplay = document.getElementById('quote-folio-display');
+        const currentQuoteFolioInput = document.getElementById('current-quote-folio');
+        const advisorEmailDisplay = document.getElementById('advisor-email-display');
+        const advisorNameInput = document.getElementById('advisor-name');
+        const cancelQuoteButtonTop = document.getElementById('cancel-quote-button-top');
+        const jsonModal = document.getElementById('json-import-modal');
+        const jsonModalCard = jsonModal.querySelector('.v-modal');
+
+        let currentUserEmail = null;
+        let currentAdvisorName = '';
+
+        function formatCurrency(amount) {
+            if (isNaN(amount) || amount === null) amount = 0;
+            return amount.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
+        }
+
+        function parseCurrency(currencyString) {
+            if (typeof currencyString !== 'string') return 0;
+            return parseFloat(currencyString.replace(/[^0-9.-]+/g,"")) || 0;
+        }
+
+        function showGeneralMessage(text, isError = false, autohide = true) {
+            messageArea.textContent = text;
+            messageArea.className = `mb-6 p-4 rounded-md text-center text-base font-medium ${isError ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`;
+            messageArea.classList.remove('hidden');
+            if (isError) AppMotion.shake(messageArea);
+            if (!isError && autohide) {
+                setTimeout(() => messageArea.classList.add('hidden'), 3500);
+            }
+        }
+
+        function navigateToPage(page, params = {}) {
+            if (requestReviewButton) requestReviewButton.disabled = true;
+            if (cancelQuoteButtonTop) cancelQuoteButtonTop.disabled = true;
+
+            const reenable = function () {
+                if (requestReviewButton) requestReviewButton.disabled = false;
+                if (cancelQuoteButtonTop) cancelQuoteButtonTop.disabled = false;
+                setLoadingState(false, requestReviewButton, reviewButtonText, "Ir a Vista Previa", reviewSpinner);
+            };
+
+            if (!AppUrl.go(page, params)) {
+                showGeneralMessage('Error: URL base no cargada. No se puede navegar.', true, false);
+                reenable();
+                return;
+            }
+
+            // Red de seguridad: si la redirección no llega a ocurrir (sandbox de Apps
+            // Script, bloqueo del navegador, etc.), se reactivan los botones para que se
+            // pueda reintentar en lugar de quedarse con la pantalla congelada. Cuando la
+            // navegación sí ocurre, la página se descarga antes de que esto se dispare.
+            setTimeout(function () {
+                reenable();
+                // Si AppUrl ya ofreció el enlace directo, ese aviso manda: repetir aquí
+                // "vuelve a presionar" mandaría al asesor a guardar la cotización otra vez.
+                if (document.getElementById('ventel-nav-fallback')) return;
+                showGeneralMessage('La redirección está tardando. Si no avanzaste a la vista previa, vuelve a presionar "Ir a Vista Previa".', true, false);
+            }, 6000);
+        }
+
+        /**
+         * Guarda la cotización en la caché local para que la vista previa la pinte
+         * al instante. Es SOLO una optimización: la vista previa sabe recuperar el
+         * folio del servidor, así que si el almacenamiento falla (lleno, modo
+         * privado, etc.) se avanza igual y sin excepción.
+         *
+         * Vive en AppCache ('preview-<folio>' + 'ultima-vista-previa') para heredar
+         * de una sola capa el namespace, el TTL, el control de cuota y el borrado al
+         * cerrar sesión: estos datos traen nombre, correo y teléfono del cliente, y
+         * antes se quedaban en el equipo para siempre bajo 'pendingQuoteData_*'.
+         */
+        const PREVIEW_TTL_MS = 3 * 24 * 60 * 60 * 1000;   // 3 días: caduca solo
+        const PREVIEW_MAX_ENTRIES = 8;                    // y nunca crece sin límite
+
+        function stashPreviewData(folio, data) {
+            if (!folio || !window.AppCache) return;
+            // Conserva las 8 vistas previas más recientes (esta incluida).
+            AppCache.prune('preview-', PREVIEW_MAX_ENTRIES, 'preview-' + folio);
+            AppCache.set('preview-' + folio, data, { ttl: PREVIEW_TTL_MS });
+            AppCache.set('ultima-vista-previa', data, { ttl: PREVIEW_TTL_MS });
+        }
+
+        function setLoadingState(isLoading, button, buttonTextElement, originalText, spinnerElement) {
+            if (isLoading) {
+                button.disabled = true;
+                if (buttonTextElement) buttonTextElement.textContent = 'Procesando...';
+                if (spinnerElement) spinnerElement.classList.remove('hidden');
+            } else {
+                button.disabled = false;
+                if (buttonTextElement && originalText) buttonTextElement.textContent = originalText;
+                if (spinnerElement) spinnerElement.classList.add('hidden');
+            }
+        }
+
+        function calculateRow(row, eventSource = null) {
+            const quantityInput = row.querySelector('.quantity');
+            const unitPriceInput = row.querySelector('.unit-price');
+            const costPaymentUniqueInput = row.querySelector('.cost-payment-unique');
+            const discountPublicPercentInput = row.querySelector('.discount-public-percent');
+            const additionalDiscountAppliedSelect = row.querySelector('.additional-discount-applied');
+            const additionalDiscountPercentInput = row.querySelector('.additional-discount-percent');
+
+            const quantity = parseFloat(quantityInput.value) || 0;
+            const unitPrice = parseFloat(unitPriceInput.value) || 0;
+            let costPaymentUnique = parseFloat(costPaymentUniqueInput.value) || 0;
+            let discountPublicPercent = parseFloat(discountPublicPercentInput.value) || 0;
+            const applyAdditionalDiscount = additionalDiscountAppliedSelect.value === 'Si';
+            let additionalDiscountPercent = parseFloat(additionalDiscountPercentInput.value) || 0;
+
+            const priceVolume = quantity * unitPrice;
+
+            if (costPaymentUnique > 0 && unitPrice > 0 && quantity > 0 && eventSource === costPaymentUniqueInput) {
+                const effectivePricePerUnitAfterAllDiscounts = costPaymentUnique / quantity;
+                let totalDiscountPercentCalculated = 0;
+                if (unitPrice > 0) {
+                    totalDiscountPercentCalculated = (1 - (effectivePricePerUnitAfterAllDiscounts / unitPrice)) * 100;
+                }
+                totalDiscountPercentCalculated = Math.max(0, Math.min(100, totalDiscountPercentCalculated));
+
+                if (applyAdditionalDiscount) {
+                    additionalDiscountPercentInput.value = totalDiscountPercentCalculated.toFixed(2);
+                    discountPublicPercentInput.value = 0;
+                    additionalDiscountPercent = totalDiscountPercentCalculated;
+                    discountPublicPercent = 0;
+                } else {
+                    discountPublicPercentInput.value = totalDiscountPercentCalculated.toFixed(2);
+                    additionalDiscountPercentInput.value = 0;
+                    discountPublicPercent = totalDiscountPercentCalculated;
+                    additionalDiscountPercent = 0;
+                }
+            }
+            else if (eventSource === discountPublicPercentInput ||
+                       eventSource === additionalDiscountPercentInput ||
+                       eventSource === additionalDiscountAppliedSelect ||
+                       eventSource === unitPriceInput ||
+                       eventSource === quantityInput) {
+                costPaymentUniqueInput.value = '';
+                costPaymentUnique = 0;
+            }
+
+            let priceAfterPublicDiscount = priceVolume * (1 - (discountPublicPercent / 100));
+            priceAfterPublicDiscount = Math.max(0, priceAfterPublicDiscount);
+
+            let finalPriceWithAllDiscounts = priceAfterPublicDiscount;
+            if (applyAdditionalDiscount) {
+                finalPriceWithAllDiscounts = priceAfterPublicDiscount * (1 - (additionalDiscountPercent / 100));
+            }
+            finalPriceWithAllDiscounts = Math.max(0, finalPriceWithAllDiscounts);
+
+            if (costPaymentUnique > 0) {
+                finalPriceWithAllDiscounts = costPaymentUnique;
+            }
+
+            const subtotalBaseRow = finalPriceWithAllDiscounts / 1.16;
+            const vatRow = finalPriceWithAllDiscounts - subtotalBaseRow;
+
+            row.querySelector('.price-volume').textContent = formatCurrency(priceVolume);
+            row.querySelector('.price-with-public-discount').textContent = formatCurrency(priceAfterPublicDiscount);
+            row.querySelector('.subtotal-row').textContent = formatCurrency(subtotalBaseRow);
+            row.querySelector('.vat-row').textContent = formatCurrency(vatRow);
+            row.querySelector('.total-row').textContent = formatCurrency(finalPriceWithAllDiscounts);
+
+            return { subtotalBase: subtotalBaseRow, vat: vatRow, total: finalPriceWithAllDiscounts };
+        }
+
+        let lastSummaryTotal = null;
+        function calculateTotals(eventSourceInput = null) {
+            let summarySubtotal = 0;
+            let summaryVat = 0;
+            let summaryTotal = 0;
+            productRowsContainer.querySelectorAll('.product-row').forEach(row => {
+                const sourceForRow = row.contains(eventSourceInput) ? eventSourceInput : null;
+                const rowTotals = calculateRow(row, sourceForRow);
+                summarySubtotal += rowTotals.subtotalBase;
+                summaryVat += rowTotals.vat;
+                summaryTotal += rowTotals.total;
+            });
+            document.getElementById('summary-subtotal').textContent = formatCurrency(summarySubtotal);
+            document.getElementById('summary-vat').textContent = formatCurrency(summaryVat);
+            document.getElementById('summary-total').textContent = formatCurrency(summaryTotal);
+
+            // Micro-feedback: el total "late" cuando cambia de valor.
+            if (lastSummaryTotal !== null && lastSummaryTotal !== summaryTotal) {
+                AppMotion.pop(document.getElementById('summary-total'));
+            }
+            lastSummaryTotal = summaryTotal;
+
+            // Aquí pasan TODOS los cambios de la tabla, incluidos los que no emiten
+            // un evento de formulario: añadir fila, eliminarla e importar desde JSON.
+            Borrador.programar();
+        }
+
+        function createProductRowHtml() {
+            return `
+                <td class="border p-2 col-sku"><input type="text" class="editable-input sku" placeholder="SKU"></td>
+                <td class="border p-2 col-cantidad"><input type="number" class="editable-input quantity" value="1" min="1" step="1"></td>
+                <td class="border p-2 col-descripcion"><input type="text" class="editable-input description" placeholder="Descripción"></td>
+                <td class="border p-2 col-p-unitario"><input type="number" class="editable-input unit-price" value="0.00" min="0" step="0.01" title="Precio original sin descuentos"></td>
+                <td class="border p-2 text-right price-volume col-p-volumen" data-label="P. x Volumen">$0.00</td>
+                <td class="border p-2 col-costo-pago-unico"><input type="number" class="editable-input cost-payment-unique" value="" min="0" step="0.01" placeholder="Opcional" title="Precio final con descuento para esta línea"></td>
+                <td class="border p-2 col-desc-publico"><input type="number" class="editable-input discount-public-percent" value="0" min="0" max="100" step="0.01" title="Descuento público en %"></td>
+                <td class="border p-2 text-right price-with-public-discount col-precio-c-desc" data-label="Precio c/Desc. Púb.">$0.00</td>
+                <td class="border p-2 col-desc-adic-select">
+                    <select class="editable-input additional-discount-applied">
+                        <option value="No">No</option>
+                        <option value="Si">Si</option>
+                    </select>
+                </td>
+                <td class="border p-2 col-desc-adic-percent"><input type="number" class="editable-input additional-discount-percent" value="0" min="0" max="100" step="0.01" title="Descuento adicional en %"></td>
+                <td class="border p-2 text-right subtotal-row col-subtotal-base" data-label="Subtotal (Base)">$0.00</td>
+                <td class="border p-2 text-right vat-row col-iva" data-label="IVA (16%)">$0.00</td>
+                <td class="border p-2 text-right total-row font-semibold col-total-fila" data-label="Total Fila">$0.00</td>
+                <td class="border p-2 text-center no-print col-accion">
+                    <button class="v-btn v-btn-danger v-btn-sm" onclick="removeRow(this)">Eliminar</button>
+                </td>
+            `;
+        }
+
+        function animateRowIn(row) {
+            if (typeof gsap === 'undefined') return;
+            gsap.fromTo(row, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: .35, ease: 'power2.out', clearProps: 'all' });
+        }
+
+        function addRow(focus = true) {
+            const newRow = document.createElement('tr');
+            newRow.classList.add('product-row');
+            newRow.innerHTML = createProductRowHtml();
+            productRowsContainer.appendChild(newRow);
+            addEventListenersToRow(newRow);
+            animateRowIn(newRow);
+            calculateTotals();
+            if (focus) {
+                const firstInput = newRow.querySelector('.sku');
+                if (firstInput) firstInput.focus();
+            }
+            return newRow;
+        }
+
+        function removeRow(button) {
+            const row = button.closest('.product-row');
+            if (!row) return;
+            if (typeof gsap !== 'undefined') {
+                gsap.to(row, {
+                    opacity: 0, x: 24, duration: .25, ease: 'power1.in',
+                    onComplete: () => { row.remove(); calculateTotals(); }
+                });
+            } else {
+                row.remove();
+                calculateTotals();
+            }
+        }
+
+        function addEventListenersToRow(row) {
+            row.querySelectorAll('.editable-input').forEach(input => {
+                input.addEventListener('input', (event) => calculateTotals(event.target));
+                input.addEventListener('change', (event) => calculateTotals(event.target));
+            });
+        }
+
+        function populateQuoteForm(quoteDetails) {
+            if (!quoteDetails) return;
+            currentQuoteFolioInput.value = quoteDetails.folio || '';
+            quoteFolioDisplay.textContent = quoteDetails.folio || 'NUEVO';
+            advisorNameInput.value = quoteDetails.advisorName || currentAdvisorName || '';
+            document.getElementById('advisor-ext').value = quoteDetails.advisorExt || '';
+            if (advisorEmailDisplay) advisorEmailDisplay.textContent = quoteDetails.advisorEmail || currentUserEmail || 'No disponible';
+            document.getElementById('client-name').value = quoteDetails.clientName || '';
+            document.getElementById('client-email').value = quoteDetails.clientEmail || '';
+            document.getElementById('client-phone').value = quoteDetails.clientPhone || '';
+            document.getElementById('observations').value = quoteDetails.observations || '';
+
+            productRowsContainer.innerHTML = '';
+            if (quoteDetails.products && Array.isArray(quoteDetails.products)) {
+                if (quoteDetails.products.length === 0) {
+                    addRow(false);
+                } else {
+                    quoteDetails.products.forEach(product => {
+                        const newRow = document.createElement('tr');
+                        newRow.classList.add('product-row');
+                        newRow.innerHTML = createProductRowHtml();
+                        newRow.querySelector('.sku').value = product.sku || '';
+                        newRow.querySelector('.quantity').value = product.quantity || 1;
+                        newRow.querySelector('.description').value = product.description || '';
+                        newRow.querySelector('.unit-price').value = product.unitPrice || 0;
+                        newRow.querySelector('.cost-payment-unique').value = product.costPaymentUnique ? product.costPaymentUnique : '';
+                        newRow.querySelector('.discount-public-percent').value = product.discountPublicPercent || 0;
+                        newRow.querySelector('.additional-discount-applied').value = product.additionalDiscountApplied || 'No';
+                        newRow.querySelector('.additional-discount-percent').value = product.additionalDiscountPercent || 0;
+                        newRow.setAttribute('data-image-url', product.imageUrl || '');
+                        newRow.setAttribute('data-product-url', product.productUrl || '');
+                        productRowsContainer.appendChild(newRow);
+                        addEventListenersToRow(newRow);
+                    });
+                    AppMotion.staggerRows(productRowsContainer.querySelectorAll('.product-row'));
+                }
+            } else {
+                 addRow(false);
+            }
+            calculateTotals();
+        }
+
+        /**
+         * Lee el formulario completo y devuelve la cotización con la forma que
+         * espera el servidor. Es la MISMA lectura para "Ir a Vista Previa" y para
+         * el autoguardado del borrador: si fueran dos funciones distintas, el
+         * borrador acabaría restaurando una cotización que no es la que se envía.
+         */
+        function collectQuoteData() {
+            const quoteData = {
+                folio: currentQuoteFolioInput.value || null,
+                advisorName: advisorNameInput.value.trim() || currentAdvisorName,
+                advisorExt: document.getElementById('advisor-ext').value.trim(),
+                advisorEmail: currentUserEmail,
+                clientName: document.getElementById('client-name').value.trim(),
+                clientEmail: document.getElementById('client-email').value.trim(),
+                clientPhone: document.getElementById('client-phone').value.trim(),
+                products: [],
+                observations: document.getElementById('observations').value.trim(),
+                summarySubtotal: parseCurrency(document.getElementById('summary-subtotal').textContent),
+                summaryVat: parseCurrency(document.getElementById('summary-vat').textContent),
+                summaryTotal: parseCurrency(document.getElementById('summary-total').textContent),
+                // Se lee el radio marcado en el momento de guardar, no una variable que
+                // pudo quedarse atrás si el catálogo cargó tarde.
+                format: (document.querySelector('input[name="quote-format"]:checked') || {}).value || selectedFormatId,
+                status: "Borrador Vista Previa"
+            };
+            productRowsContainer.querySelectorAll('.product-row').forEach(row => {
+                quoteData.products.push({
+                    sku: row.querySelector('.sku').value.trim(),
+                    imageUrl: row.getAttribute('data-image-url') || '',
+                    // Enlace a la ficha del artículo: viaja con la fila para que la
+                    // pantalla de revisión pueda abrir el producto sin buscarlo a mano.
+                    productUrl: row.getAttribute('data-product-url') || '',
+                    quantity: parseInt(row.querySelector('.quantity').value) || 0,
+                    description: row.querySelector('.description').value.trim(),
+                    unitPrice: parseFloat(row.querySelector('.unit-price').value) || 0,
+                    costPaymentUnique: parseFloat(row.querySelector('.cost-payment-unique').value) || 0,
+                    discountPublicPercent: parseFloat(row.querySelector('.discount-public-percent').value) || 0,
+                    additionalDiscountApplied: row.querySelector('.additional-discount-applied').value,
+                    additionalDiscountPercent: parseFloat(row.querySelector('.additional-discount-percent').value) || 0
+                });
+            });
+            return quoteData;
+        }
+
+        let selectedFormatId = null;
+
+        /**
+         * Dibuja las tarjetas de selección de formato. Los textos vienen del catálogo
+         * del servidor, así que agregar un formato nuevo no requiere tocar esta pantalla.
+         */
+        function renderFormatOptions(formats, defaultId) {
+            const container = document.getElementById('format-options');
+            if (!container) return;
+
+            if (!formats || formats.length === 0) {
+                container.innerHTML = '<p class="text-sm text-red-600">No hay formatos habilitados. Pide a un usuario avanzado que habilite al menos uno.</p>';
+                selectedFormatId = null;
+                return;
+            }
+
+            selectedFormatId = defaultId || formats[0].id;
+            container.innerHTML = formats.map(f => `
+                <label class="flex items-start gap-3 p-4 bg-white border border-gray-300 rounded-xl cursor-pointer hover:border-pink-400 hover:shadow-md transition-all">
+                    <input type="radio" name="quote-format" value="${f.id}" class="mt-1 accent-pink-600" ${f.id === selectedFormatId ? 'checked' : ''}>
+                    <span>
+                        <span class="block font-semibold text-gray-800">${f.name}</span>
+                        <span class="block text-sm text-gray-500">${f.description}</span>
+                    </span>
+                </label>
+            `).join('');
+
+            AppMotion.staggerRows(container.querySelectorAll('label'));
+
+            container.querySelectorAll('input[name="quote-format"]').forEach(input => {
+                input.addEventListener('change', () => { selectedFormatId = input.value; });
+            });
+
+            // Si la cotización en edición llegó antes que el catálogo, ahora sí se marca su formato.
+            if (pendingFormatFromQuote) setSelectedFormat(pendingFormatFromQuote);
+        }
+
+        function setSelectedFormat(formatId) {
+            if (!formatId) return;
+            const input = document.querySelector(`input[name="quote-format"][value="${formatId}"]`);
+            if (input) {
+                input.checked = true;
+                selectedFormatId = formatId;
+            }
+        }
+
+        function loadQuoteFormats(preferredId) {
+            const container = document.getElementById('format-options');
+            google.script.run
+                .withSuccessHandler(function(response) {
+                    if (response && response.success) {
+                        renderFormatOptions(response.formats, response.defaultId);
+                        if (preferredId) setSelectedFormat(preferredId);
+                    } else {
+                        container.innerHTML = '<p class="text-sm text-red-600">No se pudieron cargar los formatos disponibles.</p>';
+                    }
+                })
+                .withFailureHandler(function(error) {
+                    container.innerHTML = '<p class="text-sm text-red-600">Error al cargar los formatos: ' + error.message + '</p>';
+                })
+                .getEnabledQuoteFormats();
+        }
+
+        let pendingFormatFromQuote = null;
+
+        function loadQuoteDetails(folio) {
+            if (window.VentelLoader) VentelLoader.show({ title: 'Cargando cotización…', sub: 'Recuperando los datos del folio ' + folio });
+            else showGeneralMessage('Cargando cotización...', false, false);
+            google.script.run
+                .withSuccessHandler(function(response) {
+                    if (window.VentelLoader) VentelLoader.hide();
+                    if (response.success && response.quote) {
+                        populateQuoteForm(response.quote);
+                        // Si el catálogo de formatos aún no llega, se recuerda cuál marcar.
+                        pendingFormatFromQuote = response.quote.format;
+                        setSelectedFormat(response.quote.format);
+                        document.getElementById('edit-mode-badge').classList.remove('hidden');
+                        showGeneralMessage('Cotización cargada.', false);
+                        // Ya está en pantalla la versión del servidor: solo ahora se sabe
+                        // qué es "sin cambios" y si hay un borrador que ofrecer.
+                        Borrador.iniciar({ folio: folio, edicion: true });
+                    } else {
+                        showGeneralMessage(response.message || 'Error al cargar la cotización. Creando nueva.', true, false);
+                        currentQuoteFolioInput.value = '';
+                        quoteFolioDisplay.textContent = 'NUEVO';
+                        if (productRowsContainer.children.length === 0) addRow(false);
+                        else calculateTotals();
+                        Borrador.iniciar({});   // se degradó a cotización nueva
+                    }
+                })
+                .withFailureHandler(function(error) {
+                    if (window.VentelLoader) VentelLoader.hide();
+                    showGeneralMessage('Error de comunicación al cargar cotización: ' + error.message, true, false);
+                    if (productRowsContainer.children.length === 0) addRow(false);
+                     else calculateTotals();
+                    Borrador.iniciar({});
+                })
+                .getQuoteDetails(folio);
+        }
+
+        /**
+         * =====================================================================
+         * AUTOGUARDADO DEL BORRADOR
+         * =====================================================================
+         * Una cotización se teclea entera a mano —cliente, n productos con sus
+         * descuentos, observaciones— y hasta ahora nada de eso existía fuera del
+         * DOM: un F5, un cierre accidental de la pestaña o una recarga del iframe
+         * de Apps Script se llevaban el trabajo completo.
+         *
+         * QUÉ CAPA Y POR QUÉ
+         *  · AppCache (localStorage, namespace 'ventel-cache-'): el borrador tiene
+         *    que sobrevivir al cierre de la pestaña, así que sessionStorage no
+         *    sirve. Al vivir en AppCache hereda de una sola capa el TTL, el control
+         *    de cuota, el respaldo en memoria si el navegador bloquea el
+         *    almacenamiento y —lo más importante— el borrado en AppSession.clear():
+         *    el borrador trae nombre, correo y teléfono del cliente y no puede
+         *    quedarse en un equipo compartido después de cerrar sesión.
+         *  · TTL de 24 h: esta misma pantalla advierte que precios y promociones
+         *    cambian sin previo aviso. Ofrecer un borrador de hace tres días sería
+         *    ofrecer precios que ya no existen.
+         *  · NO sustituye a guardar. El sistema de verdad sigue siendo Sheets: si
+         *    se vacía el almacenamiento entero, la pantalla funciona igual.
+         *
+         * UNA CLAVE POR CONTEXTO ('borrador-cot-nuevo' o 'borrador-cot-<folio>'):
+         * el borrador de una cotización nueva no puede aparecer nunca dentro de la
+         * edición de otro folio. Y la entrada guarda el correo del asesor: si el
+         * borrador es de otra persona, se descarta sin enseñarlo.
+         */
+        const Borrador = (function () {
+            const TTL_MS = 24 * 60 * 60 * 1000;   // ver arriba: precios que caducan
+            const MAX_ENTRADAS = 6;               // nunca crece sin límite
+            const ESPERA_MS = 900;                // no se escribe en cada tecla
+            const REFRESCO_MS = 30000;            // "hace 5 minutos" se mantiene al día
+
+            const chip = document.getElementById('draft-status');
+            const chipTexto = document.getElementById('draft-status-text');
+            const overlay = document.getElementById('draft-restore-modal');
+            const tarjeta = overlay.querySelector('.v-modal');
+            const tituloEl = document.getElementById('draft-restore-title');
+            const subEl = document.getElementById('draft-restore-sub');
+            const resumenEl = document.getElementById('draft-restore-resumen');
+            const notaEl = document.getElementById('draft-restore-note');
+            const avisoEl = document.getElementById('draft-restore-hint');
+            const btnRestaurar = document.getElementById('draft-restore');
+            const btnDescartar = document.getElementById('draft-discard');
+
+            let clave = 'borrador-cot-nuevo';
+            let edicion = false;
+            let alResolver = null;     // se llama cuando la restauración queda resuelta
+            let activo = false;        // el autoguardado no corre hasta resolver la restauración
+            let temporizador = null;
+            let firmaBase = null;      // estado del formulario que NO se considera trabajo del asesor
+            let guardadoEn = 0;
+            let disparador = null;     // foco al que se vuelve al cerrar el modal
+            let ticker = null;
+
+            function hayAlmacen() { return !!window.AppCache; }
+            function firma(q) { try { return JSON.stringify(q); } catch (e) { return null; } }
+
+            /** ¿El formulario sigue igual que cuando arrancó (o quedó vacío)? */
+            function sinTrabajo(q) {
+                if (!q) return true;
+                if (firmaBase !== null && firma(q) === firmaBase) return true;
+                if (q.clientName || q.clientEmail || q.clientPhone || q.observations) return false;
+                return !(q.products || []).some(function (p) {
+                    return (p.sku || '').trim() || (p.description || '').trim() ||
+                           (parseFloat(p.unitPrice) || 0) > 0 || (parseFloat(p.costPaymentUnique) || 0) > 0;
+                });
+            }
+
+            // ── Indicador de estado ────────────────────────────────────────────
+            function pintarChip(estado) {
+                if (!chip) return;
+                chip.classList.remove('is-saving', 'is-saved', 'is-warn');
+                if (estado === 'oculto') { chip.hidden = true; return; }
+                chip.hidden = false;
+                if (estado === 'guardando') {
+                    chip.classList.add('is-saving');
+                    chipTexto.textContent = 'Guardando borrador…';
+                } else if (estado === 'lleno') {
+                    chip.classList.add('is-warn');
+                    chipTexto.textContent = 'El borrador solo vive en esta pestaña (sin espacio en el equipo)';
+                } else {
+                    chip.classList.add('is-saved');
+                    chipTexto.textContent = 'Borrador guardado ' + AppCache.ageLabel(guardadoEn);
+                }
+            }
+
+            function arrancarTicker() {
+                if (ticker) return;
+                ticker = setInterval(function () {
+                    if (chip && !chip.hidden && chip.classList.contains('is-saved')) pintarChip('guardado');
+                }, REFRESCO_MS);
+            }
+
+            // ── Escritura ──────────────────────────────────────────────────────
+            function guardarAhora() {
+                clearTimeout(temporizador);
+                temporizador = null;
+                if (!activo || !hayAlmacen()) return;
+
+                const q = collectQuoteData();
+                if (sinTrabajo(q)) {
+                    // Se borró lo que se había escrito: el borrador deja de existir,
+                    // para no resucitar un formulario que el asesor ya vació.
+                    AppCache.remove(clave);
+                    guardadoEn = 0;
+                    pintarChip('oculto');
+                    return;
+                }
+                AppCache.prune('borrador-cot-', MAX_ENTRADAS, clave);
+                const ok = AppCache.set(clave, {
+                    email: currentUserEmail || '',
+                    folio: q.folio || '',
+                    quote: q
+                }, { ttl: TTL_MS });
+                guardadoEn = Date.now();
+                pintarChip(ok ? 'guardado' : 'lleno');
+            }
+
+            function programar() {
+                if (!activo) return;
+                if (chip && !chip.classList.contains('is-warn')) pintarChip('guardando');
+                clearTimeout(temporizador);
+                temporizador = setTimeout(guardarAhora, ESPERA_MS);
+            }
+
+            /** Escribe ya lo que estuviera pendiente (salir de la pantalla, ocultar la pestaña). */
+            function volcar() { if (temporizador) guardarAhora(); }
+
+            // ── Lectura ────────────────────────────────────────────────────────
+            function leer() {
+                if (!hayAlmacen()) return null;
+                const e = AppCache.get(clave, TTL_MS);
+                if (!e || !e.data || !e.data.quote) return null;
+                const dueno = (e.data.email || '').toLowerCase();
+                const yo = (currentUserEmail || '').toLowerCase();
+                if (dueno && yo && dueno !== yo) { AppCache.remove(clave); return null; }
+                return { quote: e.data.quote, at: e.at };
+            }
+
+            // ── Modal de restauración ──────────────────────────────────────────
+            function resumenHTML(b) {
+                const q = b.quote;
+                const productos = (q.products || []).filter(function (p) {
+                    return (p.sku || '').trim() || (p.description || '').trim();
+                }).length;
+                const filas = [];
+                if (edicion && q.folio) {
+                    filas.push(['Folio', escapeHtml(q.folio), 'bdr-folio']);
+                }
+                filas.push(['Cliente', q.clientName ? escapeHtml(q.clientName) : 'Todavía sin nombre', '']);
+                filas.push(['Productos', productos === 1 ? '1 producto' : productos + ' productos', 'bdr-num']);
+                filas.push(['Total', formatCurrency(q.summaryTotal), 'bdr-num']);
+                filas.push(['Guardado', AppCache.ageLabel(b.at), '']);
+                return filas.map(function (f) {
+                    return '<div class="bdr-fila"><dt>' + f[0] + '</dt><dd class="' + f[2] + '">' + f[1] + '</dd></div>';
+                }).join('');
+            }
+
+            function abrir(b) {
+                tituloEl.textContent = edicion ? 'Tienes cambios sin guardar' : 'Tienes un borrador sin terminar';
+                subEl.textContent = edicion
+                    ? 'La última vez que editaste esta cotización quedaron cambios que nunca llegaron al sistema. Puedes recuperarlos o seguir con la versión que ya está guardada.'
+                    : 'Dejaste una cotización a medias en este equipo. Puedes continuar donde la dejaste o empezar de cero.';
+                btnRestaurar.textContent = edicion ? 'Recuperar mis cambios' : 'Continuar con el borrador';
+                btnDescartar.textContent = edicion ? 'Usar la versión guardada' : 'Empezar de cero';
+                notaEl.textContent = edicion
+                    ? 'Si usas la versión guardada, los cambios del borrador se eliminan de este equipo.'
+                    : 'Si empiezas de cero, el borrador se elimina de este equipo. Esto no afecta a ninguna cotización ya guardada.';
+                resumenEl.innerHTML = resumenHTML(b);
+                avisoEl.hidden = true;
+
+                disparador = document.activeElement;
+                document.body.style.overflow = 'hidden';
+                AppMotion.modalIn(overlay, tarjeta);
+                document.addEventListener('keydown', enTecla, true);
+                // El foco entra en la opción segura: continuar no pierde nada.
+                setTimeout(function () { btnRestaurar.focus(); }, 80);
+            }
+
+            function cerrar(despues) {
+                document.removeEventListener('keydown', enTecla, true);
+                document.body.style.overflow = '';
+                AppMotion.modalOut(overlay, tarjeta, function () {
+                    if (disparador && disparador.focus) { try { disparador.focus(); } catch (e) {} }
+                    disparador = null;
+                    if (despues) despues();
+                });
+            }
+
+            /**
+             * Es una decisión que bloquea: mientras no se resuelva, no se sabe qué
+             * formulario hay que autoguardar. Por eso Esc y el clic en el fondo no
+             * cierran (regla de "modal con datos sin guardar"): en vez de cerrarse,
+             * el modal señala que hay que elegir. Ninguna de las dos opciones está
+             * escondida y la primaria no destruye nada.
+             */
+            function insistir() {
+                avisoEl.hidden = false;
+                avisoEl.textContent = '';
+                avisoEl.textContent = 'Elige una de las dos opciones para continuar.';
+                AppMotion.shake(tarjeta);
+            }
+
+            function enTecla(e) {
+                if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); insistir(); return; }
+                if (e.key !== 'Tab') return;
+                // Foco atrapado: solo hay dos destinos posibles dentro del modal.
+                const foco = [btnDescartar, btnRestaurar];
+                const i = foco.indexOf(document.activeElement);
+                e.preventDefault();
+                const sig = e.shiftKey ? (i <= 0 ? foco.length - 1 : i - 1)
+                                       : (i === foco.length - 1 || i === -1 ? 0 : i + 1);
+                foco[sig].focus();
+            }
+
+            // ── Resoluciones ───────────────────────────────────────────────────
+            function activar() {
+                firmaBase = firma(collectQuoteData());
+                activo = true;
+                arrancarTicker();
+                // Ya se sabe qué formulario hay: quien esperaba esa decisión puede
+                // seguir. Lo usa el puente de la extensión, que no debe volcar la
+                // bolsa mientras el modal del borrador sigue preguntando qué hacer.
+                if (alResolver) { const seguir = alResolver; alResolver = null; seguir(); }
+            }
+
+            function restaurar(b) {
+                populateQuoteForm(b.quote);
+                if (b.quote.format) {
+                    pendingFormatFromQuote = b.quote.format;
+                    setSelectedFormat(b.quote.format);
+                }
+                if (edicion) document.getElementById('edit-mode-badge').classList.remove('hidden');
+                activar();
+                guardadoEn = b.at;
+                pintarChip('guardado');
+                AppMotion.toast(edicion
+                    ? 'Cambios recuperados. Sigues justo donde lo dejaste.'
+                    : 'Borrador recuperado. Sigues justo donde lo dejaste.');
+            }
+
+            function descartar() {
+                if (hayAlmacen()) AppCache.remove(clave);
+                guardadoEn = 0;
+                pintarChip('oculto');
+                activar();
+                AppMotion.toast(edicion
+                    ? 'Se conserva la versión guardada en el sistema.'
+                    : 'Borrador descartado. Empiezas de cero.', 'warn');
+            }
+
+            btnRestaurar.addEventListener('click', function () {
+                const b = leer();
+                cerrar(function () { if (b) restaurar(b); else activar(); });
+            });
+            btnDescartar.addEventListener('click', function () { cerrar(descartar); });
+            overlay.addEventListener('click', function (e) { if (e.target === overlay) insistir(); });
+
+            return {
+                /**
+                 * Arranca el ciclo para el contexto de esta pantalla. Se llama UNA vez,
+                 * cuando ya está decidido qué hay en el formulario: en una cotización
+                 * nueva al terminar de montarla, y en una edición cuando el servidor ya
+                 * devolvió (o falló) la cotización del folio. Si se llamara antes, el
+                 * autoguardado escribiría el formulario vacío encima del borrador.
+                 *
+                 * `opts.alResolver` es una función que se ejecuta cuando la decisión
+                 * ya está tomada (había borrador y se eligió, o no había ninguno).
+                 */
+                iniciar: function (opts) {
+                    opts = opts || {};
+                    edicion = !!opts.edicion;
+                    alResolver = typeof opts.alResolver === 'function' ? opts.alResolver : null;
+                    clave = 'borrador-cot-' + (opts.folio ? String(opts.folio) : 'nuevo');
+                    const b = leer();
+                    if (!b || sinTrabajo(b.quote)) {
+                        if (b) AppCache.remove(clave);
+                        activar();
+                        return;
+                    }
+                    abrir(b);
+                },
+                programar: programar,
+                volcar: volcar,
+                /** La cotización ya está en Sheets: el borrador local sobra. */
+                limpiar: function (folio) {
+                    activo = false;
+                    clearTimeout(temporizador);
+                    temporizador = null;
+                    if (!hayAlmacen()) return;
+                    AppCache.remove(clave);
+                    if (folio) AppCache.remove('borrador-cot-' + folio);
+                    guardadoEn = 0;
+                    pintarChip('oculto');
+                }
+            };
+        })();
+
+        /**
+         * =====================================================================
+         * PUENTE CON LA EXTENSIÓN "Ventel Extractor de Bolsa"
+         * =====================================================================
+         * Cuando el asesor pulsa "Cotizar" en la extensión, su bolsa queda
+         * esperando en el almacenamiento de la extensión y se abre esta pantalla.
+         * Aquí no se lee ese almacenamiento —una página web no puede—: se pregunta
+         * en voz alta y el puente de la extensión (bridge.js), que está inyectado
+         * en este mismo marco, responde con la bolsa.
+         *
+         * Por qué se pregunta SIEMPRE, y no solo con un ?bolsa=1 en la URL:
+         * entre el clic en la extensión y esta pantalla puede haberse cruzado el
+         * inicio de sesión, y un parámetro no sobrevive a ese rodeo con la certeza
+         * que hace falta. Preguntar es gratis: si no hay extensión, si no hay bolsa
+         * o si la que hay ya caducó, nadie contesta y la pantalla sigue como si
+         * nada. Una bolsa se entrega una sola vez y caduca a los 15 minutos, así
+         * que tampoco puede aparecer sola dos días después.
+         *
+         * La pregunta NO se lanza hasta que el borrador está resuelto: si no, los
+         * artículos entrarían en un formulario que el asesor todavía está a punto
+         * de reemplazar por su borrador.
+         */
+        const BolsaExtension = (function () {
+            // El marco de Apps Script tiene origen propio; si algún día fuera opaco
+            // ('null'), '*' sigue siendo seguro porque este mensaje no lleva datos:
+            // es solo "¿hay algo para mí?".
+            const ORIGEN = (location.origin && location.origin !== 'null') ? location.origin : '*';
+            const MAX_INTENTOS = 10;
+            const ESPERA_MS = 300;
+
+            let intentos = 0;
+            let temporizador = null;
+            let terminado = false;
+
+            function enviar(mensaje) {
+                try {
+                    window.postMessage(Object.assign({ source: 'ventel-cotizador' }, mensaje), ORIGEN);
+                } catch (e) { /* sin puente, no pasa nada */ }
+            }
+
+            function parar() {
+                terminado = true;
+                if (temporizador) { clearTimeout(temporizador); temporizador = null; }
+            }
+
+            /**
+             * Se insiste unas cuantas veces porque el puente puede tardar un
+             * instante en quedar escuchando. Tres segundos y se deja de preguntar:
+             * lo normal es que no haya extensión instalada.
+             */
+            function preguntar() {
+                if (terminado) return;
+                enviar({ type: 'VENTEL_BOLSA_PIDE' });
+                intentos++;
+                if (intentos >= MAX_INTENTOS) { parar(); return; }
+                temporizador = setTimeout(preguntar, ESPERA_MS);
+            }
+
+            function recibir(bolsa) {
+                parar();
+                if (!bolsa || !Array.isArray(bolsa.products) || bolsa.products.length === 0) return;
+
+                const resumen = importarProductos(bolsa);
+                // La bolsa ya está en el formulario: que la extensión la olvide, para
+                // que no reaparezca en la siguiente cotización.
+                enviar({ type: 'VENTEL_BOLSA_IMPORTADA' });
+                // Lo importado cuenta como trabajo: si el asesor se va ahora, el
+                // borrador ya tiene los artículos.
+                Borrador.programar();
+
+                showGeneralMessage(resumen + ' Solo falta el nombre, el correo y el teléfono del cliente.', false);
+
+                const cliente = document.getElementById('client-name');
+                if (cliente) {
+                    try { cliente.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+                    cliente.focus();
+                }
+            }
+
+            window.addEventListener('message', function (ev) {
+                // Solo se escucha a este mismo marco, y solo al puente.
+                if (ev.source !== window) return;
+                const d = ev.data;
+                if (!d || typeof d !== 'object' || d.source !== 'ventel-extension') return;
+
+                if (d.type === 'VENTEL_BOLSA_ENTREGA') recibir(d.payload);
+                else if (d.type === 'VENTEL_BOLSA_VACIA') parar();
+            }, false);
+
+            return { pedir: preguntar };
+        })();
+
+        // --- Modal de importación ---
+        function openImportModal() {
+            AppMotion.modalIn(jsonModal, jsonModalCard);
+            handleAutoPasteImport();
+        }
+        function closeImportModal(clear = true) {
+            AppMotion.modalOut(jsonModal, jsonModalCard, () => {
+                if (clear) {
+                    document.getElementById('json-import-textarea').value = '';
+                    document.getElementById('json-import-error').style.display = 'none';
+                }
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            // Se dice el nombre de la pantalla para que el login devuelva aquí: quien
+            // llega desde la extensión con su bolsa no puede acabar en el panel.
+            if (!requireSession('cotizacion')) return;
+
+            loadQuoteFormats();
+
+            const today = new Date();
+            const options = { year: 'numeric', month: 'long', day: 'numeric' };
+            document.getElementById('current-date').textContent = today.toLocaleDateString('es-MX', options);
+
+            currentUserEmail = AppSession.userEmail;
+            currentAdvisorName = AppSession.userName;
+            if (advisorEmailDisplay) advisorEmailDisplay.textContent = currentUserEmail || 'No disponible';
+            if (advisorNameInput && !advisorNameInput.value && currentAdvisorName) {
+                 advisorNameInput.value = currentAdvisorName;
+            }
+
+            if (addRowButton) addRowButton.addEventListener('click', () => addRow());
+            // Volver a la pantalla de inicio que corresponde al rol del usuario.
+            // Se vuelca antes de salir: cancelar NO tira el borrador, solo deja la
+            // pantalla. Al volver, el modal preguntará qué hacer con él.
+            if (cancelQuoteButtonTop) cancelQuoteButtonTop.addEventListener('click', () => { Borrador.volcar(); AppUrl.goHome(); });
+
+            // Autoguardado: un solo par de escuchas delegadas cubre también las filas
+            // que se crean después (el <tbody> se repuebla al importar y al restaurar).
+            const formContainer = document.getElementById('quote-form-container');
+            formContainer.addEventListener('input', Borrador.programar);
+            formContainer.addEventListener('change', Borrador.programar);
+
+            // Última oportunidad de escribir: cerrar la pestaña, navegar o pasar a
+            // segundo plano en móvil (donde 'pagehide' puede no llegar a dispararse).
+            window.addEventListener('pagehide', Borrador.volcar);
+            document.addEventListener('visibilitychange', function () {
+                if (document.visibilityState === 'hidden') Borrador.volcar();
+            });
+
+            document.getElementById('import-json-btn').addEventListener('click', openImportModal);
+            document.getElementById('json-import-cancel').addEventListener('click', () => closeImportModal(true));
+            jsonModal.addEventListener('click', (e) => { if (e.target === jsonModal) closeImportModal(false); });
+
+            const folioFromUrl = AppUrl.param('folio');
+            const actionFromUrl = AppUrl.param('action');
+
+            if (folioFromUrl && actionFromUrl === 'edit') {
+                loadQuoteDetails(folioFromUrl);
+            } else {
+                currentQuoteFolioInput.value = '';
+                quoteFolioDisplay.textContent = 'NUEVO';
+                if (productRowsContainer.children.length === 0) {
+                    addRow(false);
+                } else {
+                    calculateTotals();
+                }
+                // El loader de marca cubre el arranque; se retira con la pantalla lista.
+                if (window.VentelLoader) VentelLoader.hide();
+                // Con el formulario ya montado: ¿quedó un borrador de este asesor?
+                // Y en cuanto eso se resuelva, ¿viene alguien de la extensión con una
+                // bolsa? (Solo en cotizaciones nuevas: en una edición los artículos
+                // son los que ya están guardados en el sistema.)
+                Borrador.iniciar({ alResolver: BolsaExtension.pedir });
+            }
+        });
+
+        if (requestReviewButton) {
+            requestReviewButton.addEventListener('click', () => {
+                messageArea.classList.add('hidden');
+
+                const clientName = document.getElementById('client-name').value.trim();
+                if (!clientName) {
+                    showGeneralMessage('El nombre del cliente es obligatorio.', true, false);
+                    document.getElementById('client-name').focus();
+                    return;
+                }
+                if (productRowsContainer.children.length === 0) {
+                    showGeneralMessage('Debe añadir al menos un producto a la cotización.', true, false);
+                    return;
+                }
+                let hasValidProduct = false;
+                productRowsContainer.querySelectorAll('.product-row').forEach(row => {
+                    const sku = row.querySelector('.sku').value.trim();
+                    const description = row.querySelector('.description').value.trim();
+                    if (sku || description) {
+                        hasValidProduct = true;
+                    }
+                });
+                if (!hasValidProduct) {
+                    showGeneralMessage('Al menos un producto debe tener SKU o Descripción.', true, false);
+                    return;
+                }
+
+                if (!currentUserEmail) {
+                    showGeneralMessage('No se pudo identificar al asesor. Por favor, recarga la página o inicia sesión de nuevo.', true, false);
+                    return;
+                }
+
+                setLoadingState(true, requestReviewButton, reviewButtonText, "Ir a Vista Previa", reviewSpinner);
+
+                const quoteData = collectQuoteData();
+
+                google.script.run
+                    .withSuccessHandler(function(response) {
+                        setLoadingState(false, requestReviewButton, reviewButtonText, "Ir a Vista Previa", reviewSpinner);
+                        if (response.success) {
+                            showGeneralMessage(response.message, false);
+                            currentQuoteFolioInput.value = response.folio;
+                            quoteData.folio = response.folio;
+                            // El servidor valida el formato contra los habilitados y puede
+                            // caer al predeterminado. Se adopta el que quedó realmente
+                            // guardado: si no, la caché local lleva el formato del
+                            // formulario y la vista previa pinta el equivocado hasta que
+                            // se recargue desde el servidor.
+                            quoteData.format = response.format || quoteData.format;
+
+                            // La caché local solo acelera la primera pintada de la vista
+                            // previa. Si falla NO debe impedir avanzar: la vista previa
+                            // recupera la cotización del servidor con el folio. Antes esto
+                            // bloqueaba la navegación y por eso "no redirigía" pese a que el
+                            // folio ya se había guardado en Sheets.
+                            stashPreviewData(response.folio, quoteData);
+
+                            // La cotización ya vive en Sheets: el borrador local dejó de
+                            // ser trabajo en riesgo. Si no se borrara aquí, la siguiente
+                            // cotización nueva arrancaría ofreciendo la anterior.
+                            Borrador.limpiar(response.folio);
+
+                            navigateToPage('cotizado_preview', { folio: response.folio });
+                        } else {
+                            showGeneralMessage(response.message || 'Error desconocido al guardar la cotización en Sheets.', true, false);
+                             if (requestReviewButton) requestReviewButton.disabled = false;
+                        }
+                    })
+                    .withFailureHandler(function(error) {
+                        setLoadingState(false, requestReviewButton, reviewButtonText, "Ir a Vista Previa", reviewSpinner);
+                        showGeneralMessage('Error de comunicación al guardar cotización: ' + error.message, true, false);
+                        console.error("Error en llamada a saveQuoteAndGoToPreview:", error);
+                         if (requestReviewButton) requestReviewButton.disabled = false;
+                    })
+                    .saveQuoteAndGoToPreview(quoteData);
+            });
+        }
+
+        /**
+         * Decide cómo se reparte el descuento de un producto de la Bolsa de Liverpool,
+         * con la misma regla que usa el importador de la hoja CCL:
+         *
+         *  - Si lo vende Liverpool, el descuento es "público" y va en la columna normal.
+         *  - Si lo vende un proveedor externo (marketplace), el descuento NO puede ir como
+         *    público: se marca como "Descuento Adicional", porque comercialmente son cosas
+         *    distintas aunque el importe sea el mismo.
+         *
+         * El JSON de la extensión trae el descuento implícito (unitPrice vs discountedUnitPrice)
+         * como fracción; el sistema trabaja con porcentajes de 0 a 100, de ahí el *100.
+         * Si el JSON ya viene con los campos calculados, se respetan tal cual.
+         *
+         * @param {object} product - Un elemento del arreglo "products" del JSON.
+         * @return {object} { publicPercent, additionalApplied, additionalPercent }
+         */
+        function interpretProductDiscount(product) {
+            // 1. El porcentaje de descuento, venga como venga el JSON.
+            const unitPrice = parseFloat(product.unitPrice) || 0;
+            const discountedPrice = parseFloat(product.discountedUnitPrice) || 0;
+
+            let discountPercent = 0;
+            if (unitPrice > 0 && discountedPrice > 0 && discountedPrice < unitPrice) {
+                discountPercent = ((unitPrice - discountedPrice) / unitPrice) * 100;
+            } else {
+                discountPercent = (parseFloat(product.discountPublicPercent) || 0) ||
+                                  (parseFloat(product.additionalDiscountPercent) || 0);
+            }
+
+            // 2. El vendedor decide en qué columna cae, y manda sobre cualquier campo
+            //    precalculado del JSON: un producto de marketplace nunca lleva descuento
+            //    público, aunque el JSON venga con ese campo lleno.
+            const soldBy = (product.soldBy || '').trim().toLowerCase();
+            if (soldBy) {
+                const esDeLiverpool = soldBy.indexOf('liverpool') !== -1;
+                return esDeLiverpool
+                    ? { publicPercent: discountPercent, additionalApplied: 'No', additionalPercent: 0, externo: false }
+                    : { publicPercent: 0, additionalApplied: 'Si', additionalPercent: discountPercent, externo: true };
+            }
+
+            // 3. Sin 'soldBy' no hay forma de saber quién vende: se respeta el JSON tal cual.
+            return {
+                publicPercent: parseFloat(product.discountPublicPercent) || 0,
+                additionalApplied: product.additionalDiscountApplied === 'Si' ? 'Si' : 'No',
+                additionalPercent: parseFloat(product.additionalDiscountPercent) || 0,
+                externo: product.additionalDiscountApplied === 'Si'
+            };
+        }
+
+        /**
+         * Lee automáticamente el portapapeles al abrir el modal de importación,
+         * y pega el JSON si tiene la estructura esperada de la extensión de Liverpool.
+         */
+        async function handleAutoPasteImport() {
+            try {
+                const clipboardText = await navigator.clipboard.readText();
+                const trimmed = clipboardText.trim();
+
+                if (trimmed.startsWith('{') && trimmed.includes('"products"') && trimmed.includes('"source"')) {
+                    document.getElementById('json-import-textarea').value = trimmed;
+                    const errorEl = document.getElementById('json-import-error');
+                    errorEl.style.display = 'block';
+                    errorEl.style.color = '#10B981';
+                    errorEl.textContent = '⚡ JSON detectado y pegado automáticamente desde tu portapapeles.';
+                }
+            } catch (err) {
+                console.log("La lectura automática del portapapeles no fue permitida o no es compatible:", err);
+            }
+        }
+
+        /**
+         * Importa productos desde un JSON generado por la extensión de Chrome.
+         * Formato esperado: { products: [{ sku, description, quantity, unitPrice, costPaymentUnique, ... }] }
+         */
+        function importJsonProducts() {
+            const textarea = document.getElementById('json-import-textarea');
+            const errorEl = document.getElementById('json-import-error');
+            errorEl.style.display = 'none';
+            errorEl.style.color = '#dc2626';
+
+            const raw = textarea.value.trim();
+            if (!raw) {
+                errorEl.textContent = 'Por favor, pega el JSON antes de importar.';
+                errorEl.style.display = 'block';
+                return;
+            }
+
+            let data;
+            try {
+                data = JSON.parse(raw);
+            } catch (e) {
+                errorEl.textContent = 'El texto no es un JSON válido. Verifica el formato e intenta de nuevo.';
+                errorEl.style.display = 'block';
+                return;
+            }
+
+            if (!data.products || !Array.isArray(data.products) || data.products.length === 0) {
+                errorEl.textContent = 'El JSON no contiene un arreglo "products" válido o está vacío.';
+                errorEl.style.display = 'block';
+                return;
+            }
+
+            const resumen = importarProductos(data);
+            closeImportModal(true);
+            showGeneralMessage(resumen, false);
+        }
+
+        /**
+         * Mete en la tabla los productos de un JSON de la extensión y devuelve el
+         * resumen en texto de lo que hizo.
+         *
+         * NO valida el JSON: de eso se encarga quien lo trae, porque cada camino
+         * reporta el error en su sitio —el modal en su propia línea roja y el puente
+         * de la extensión en la barra de mensajes—. Aquí solo se pinta la tabla, que
+         * es lo único que los dos comparten.
+         */
+        function importarProductos(data) {
+            // Limpiar filas existentes vacías (sin SKU ni descripción)
+            const existingRows = productRowsContainer.querySelectorAll('.product-row');
+            existingRows.forEach(row => {
+                const sku = row.querySelector('.sku').value.trim();
+                const desc = row.querySelector('.description').value.trim();
+                if (!sku && !desc) {
+                    row.remove();
+                }
+            });
+
+            // Agregar cada producto del JSON como una nueva fila
+            let externos = 0;
+            let sinVendedor = 0;
+            const newRows = [];
+
+            data.products.forEach(product => {
+                const newRow = document.createElement('tr');
+                newRow.classList.add('product-row');
+                newRow.innerHTML = createProductRowHtml();
+
+                const discount = interpretProductDiscount(product);
+                if (discount.externo) externos++;
+                if (!product.soldBy) sinVendedor++;
+
+                newRow.querySelector('.sku').value = product.sku || '';
+                newRow.querySelector('.quantity').value = product.quantity || 1;
+                newRow.querySelector('.description').value = product.description || '';
+                newRow.querySelector('.unit-price').value = product.unitPrice || 0;
+                newRow.setAttribute('data-image-url', product.imageUrl || '');
+                // La extensión manda 'productUrl' desde la v1.2; los JSON viejos no lo
+                // traen y la fila simplemente se queda sin enlace (no es un error).
+                newRow.setAttribute('data-product-url', product.productUrl || '');
+
+                if (product.costPaymentUnique && product.costPaymentUnique > 0) {
+                    newRow.querySelector('.cost-payment-unique').value = product.costPaymentUnique;
+                }
+
+                if (discount.publicPercent > 0) {
+                    newRow.querySelector('.discount-public-percent').value = discount.publicPercent;
+                }
+
+                if (discount.additionalApplied === 'Si') {
+                    newRow.querySelector('.additional-discount-applied').value = 'Si';
+                    newRow.querySelector('.additional-discount-percent').value = discount.additionalPercent;
+                }
+
+                productRowsContainer.appendChild(newRow);
+                addEventListenersToRow(newRow);
+                newRows.push(newRow);
+            });
+
+            calculateTotals();
+            AppMotion.staggerRows(newRows);
+
+            // Se reporta cómo se interpretó el vendedor: si el JSON no trae 'soldBy', la regla
+            // del proveedor externo no puede aplicarse y hay que saberlo, no adivinarlo.
+            let resumen = '✅ ' + data.products.length + ' producto(s) importados desde la extensión.';
+            if (externos > 0) {
+                resumen += ` ${externos} de proveedor externo: su descuento se marcó como Descuento Adicional.`;
+            }
+            if (sinVendedor > 0) {
+                resumen += ` ⚠️ ${sinVendedor} sin el campo "soldBy" en el JSON: no se pudo saber quién los vende y se respetó el descuento tal como venía.`;
+            }
+            return resumen;
+        }
+    </script>
+
+</body>
+</html>
